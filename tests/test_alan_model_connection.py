@@ -94,3 +94,35 @@ def test_gpu_alan_adapter_calls_plain_chat_completion():
     assert result.reply == "請向安德烈詢問異象。"
     assert seen["model"] == "alan-walker-lora"
     assert "response_format" not in seen
+
+
+def _alan_system_prompt(identity_revealed: bool) -> str:
+    seen = {}
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        seen.update(__import__("json").loads(request.content))
+        return httpx.Response(200, json={
+            "choices": [{"finish_reason": "stop", "message": {"content": "先回答安德烈的盤問。"}}]
+        })
+
+    adapter = AlanAdapter(GatewaySettings(), transport=httpx.MockTransport(upstream))
+    from backend.schemas.alan_chat import AlanModelRequest
+    import asyncio
+    asyncio.run(adapter.generate(AlanModelRequest(
+        question="你是誰？", scene_name="鳴霖・林間入口", objective="回答安德烈的盤問",
+        available_actions=["回答安德烈：我剛在這裡醒來。"], tone="calm",
+        identity_revealed=identity_revealed,
+    )))
+    assert seen["model"] == "alan-lora"
+    return seen["messages"][0]["content"]
+
+
+def test_alan_prompt_gives_fixed_identity_answer_and_forbids_playing_npcs():
+    hidden = _alan_system_prompt(identity_revealed=False)
+    assert "我是視網膜連線，只有你看得到我" in hidden
+    assert "不要自稱或扮演安德烈" in hidden
+
+    revealed = _alan_system_prompt(identity_revealed=True)
+    assert "可以自稱艾倫" in revealed
+    assert "我是視網膜連線，只有你看得到我" not in revealed
+    assert "不要自稱或扮演安德烈" in revealed
