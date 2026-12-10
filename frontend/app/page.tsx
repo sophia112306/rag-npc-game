@@ -6,6 +6,7 @@ import MinglinGame, { approachTarget, isNpcId, interactWithTarget, movePlayer, t
 import WorldMap from "../components/WorldMap";
 import InvestigationJournal from "../components/InvestigationJournal";
 import StoryIntro from "../components/StoryIntro";
+import EndingCard, { isEndingName } from "../components/EndingCard";
 import OpeningDialogue from "../components/OpeningDialogue";
 import AlanHud from "../components/AlanHud";
 import { playAlanCue } from "../lib/alan-audio";
@@ -225,7 +226,9 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [trackedChoice, setTrackedChoice] = useState<string | null>(null);
   const [restartConfirm, setRestartConfirm] = useState(false);
+  const [endingCardOpen, setEndingCardOpen] = useState(false);
   const [gameState, setGameState] = useState<GameStateSummary | null>(null);
+  const completedEnding = gameState?.game_status === "completed" && isEndingName(gameState.final_ending) ? gameState.final_ending : null;
   const scene = gameState?.current_scene ?? previewScene;
   const turnNumber = gameState?.turn_count ?? 0;
   const stateVersion = gameState?.state_version ?? 1;
@@ -423,6 +426,7 @@ export default function Home() {
     function handleEscape(event: KeyboardEvent) {
       if (openingDialogue || prologueQueue.length > 0) return;
       if (event.key === "Escape") {
+        if (endingCardOpen) { setEndingCardOpen(false); return; }
         stopCharacterVoice();
         setHelpOpen(false);
         setWorldMapOpen(false);
@@ -430,6 +434,7 @@ export default function Home() {
         setDialogueOpen(false);
         setJournalOpen(false);
       }
+      if (endingCardOpen) return;
       if (event.target instanceof HTMLElement && event.target.closest("input,textarea,[contenteditable=true]")) return;
       if (event.repeat) return;
       if (introOpen) return;
@@ -445,7 +450,7 @@ export default function Home() {
     }
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [introOpen, openingDialogue, prologueQueue.length, stopCharacterVoice]);
+  }, [introOpen, openingDialogue, prologueQueue.length, endingCardOpen, stopCharacterVoice]);
 
   async function initialize(id: string) {
     setSceneNotice([]);
@@ -835,7 +840,7 @@ export default function Home() {
         onError={music.onError}
       />
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
-        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || openingDialogue || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
+        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || openingDialogue || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || endingCardOpen || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
         <div className="scene-vignette" aria-hidden="true" />
         <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} voiceEnabled={speech.canPlay} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
 
@@ -912,7 +917,7 @@ export default function Home() {
           <button type="button" onClick={() => zoomMap({ kind: "step", amount: -MAP_ZOOM_STEP })} disabled={!ready || mapZoom <= MIN_MAP_ZOOM} aria-label="縮小地圖" title="縮小地圖">−</button>
         </div>
 
-        {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記與道具 · H 說明 · 滾輪縮放"}</small><button type="button" onClick={() => setHelpOpen(true)}>不知道怎麼走？看目前可做的事</button></div>}
+        {!dialogueOpen && <div className="exploration-status"><p>{completedEnding ? `旅程已完成：${completedEnding}結局。` : navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記與道具 · H 說明 · 滾輪縮放"}</small>{completedEnding ? <button type="button" onClick={() => setEndingCardOpen(true)}>重看「{completedEnding}」結局 →</button> : <button type="button" onClick={() => setHelpOpen(true)}>不知道怎麼走？看目前可做的事</button>}</div>}
         {!dialogueOpen && speech.error && !error && <div className="speech-notice" role="status">{speech.error}</div>}
 
         {ready && !introOpen && !helpOpen && !worldMapOpen && !journalOpen && !(dialogueOpen && activeLandmark) && visibleSceneNotice.length > 0 && (
@@ -971,9 +976,10 @@ export default function Home() {
                     ))}
                   </div>
                 )}
+                {completedEnding && <button className="ending-view-button" type="button" onClick={() => setEndingCardOpen(true)}>讀完結尾，查看「{completedEnding}」結局畫面 →</button>}
                 {error && <p className="dialogue-error" role="alert">{error}</p>}
                 {speech.error && <p className="speech-feedback" role="status">{speech.error}</p>}
-                {(!activeLandmark || scene.scene_id === "veta_source") && <form className="dialogue-form" onSubmit={submit}>
+                {(!activeLandmark || scene.scene_id === "veta_source") && !completedEnding && <form className="dialogue-form" onSubmit={submit}>
                   <label htmlFor="dialogue-input" className="sr-only">對{activeLandmark ? "維塔" : profile.name}說話</label>
                   <input id="dialogue-input" value={input} onChange={(event) => { setInput(event.target.value); setInputType("text"); }} placeholder={ready ? (listening ? "正在聆聽……" : "說出你的想法……") : "等待後端連線……"} disabled={!ready || busy || listening} maxLength={2000} />
                   <button type="button" className={`voice-button ${listening ? "is-listening" : ""}`} onClick={toggleListening} disabled={!ready || busy || !voiceSupported} aria-label={listening ? "停止語音辨識" : "使用麥克風輸入"} title={voiceSupported ? "語音轉文字" : "瀏覽器不支援語音辨識"}>{listening ? "■" : "🎙"}</button>
@@ -1049,6 +1055,8 @@ export default function Home() {
             </section>
           </div>
         )}
+
+        {endingCardOpen && completedEnding && <EndingCard ending={completedEnding} onClose={() => setEndingCardOpen(false)} />}
 
         {introOpen && <StoryIntro onComplete={closeIntro} musicPlaying={music.playing} onToggleMusic={() => { void music.toggle(); }} />}
       </section>

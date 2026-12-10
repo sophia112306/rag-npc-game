@@ -385,3 +385,6 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
   .dialogue-panel.is-landmark .dialogue-main { padding:14px; }
   .game-page:has(.dialogue-panel) .touch-controls { display:none; }
 }
+
+.ending-view-button { align-self:flex-start;min-height:44px;margin:5px 0 9px;padding:8px 15px;border:1px solid #d7b875;border-radius:3px;color:#fff0c8;background:#37402adf;font-size:13px; }
+.ending-view-button:hover,.ending-view-button:focus-visible { background:#67552b;outline:2px solid #f3d48c;outline-offset:2px; }
