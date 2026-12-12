@@ -1,0 +1,35 @@
+# 完整系統：模型容器（vLLM＋8 個 LoRA＋Gateway，需要 GPU）＋ 遊戲網站容器。
+#
+#   bash scripts/download_lora_weights.sh            # 第一次：下載 LoRA 權重
+#   docker compose -f infra/full/compose.yaml up -d --build
+#
+# 遊戲開在 http://<這台機器>:8080；模型只在 Docker 內部網路與本機 127.0.0.1 開放。
+# 兩個服務沿用 infra/npc_gateway 與 infra/game 的設定，這裡只覆寫需要不同的部分。
+
+name: rag-npc-game-full
+
+services:
+  runtime:
+    extends:
+      file: ../npc_gateway/compose.yaml
+      service: runtime
+    container_name: rag-npc-full-llm
+    volumes:
+      # 基礎模型（Qwen2.5-7B-Instruct-AWQ）第一次啟動時自動下載到這個 volume
+      - hf-cache:/models/huggingface
+
+  game:
+    extends:
+      file: ../game/compose.yaml
+      service: game
+    container_name: rag-npc-full-web
+    environment:
+      MODEL_GATEWAY_URL: http://runtime:8000/generate
+    depends_on:
+      - runtime
+
+volumes:
+  hf-cache:
+  npc-runtime-logs:
+  vllm-runtime-cache:
+  game-data:
