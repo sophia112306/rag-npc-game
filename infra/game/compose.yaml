@@ -1,9 +1,11 @@
-# 遊戲網站（前端＋後端）：對外只開一個 port，預設 8080。
+# 遊戲網站（前端＋後端）：單一容器，對外只開一個 port（預設 8080）。
 #
+#   cp infra/game/.env.example infra/game/.env   # 第一次：依需要修改
 #   docker compose -f infra/game/compose.yaml up -d --build
 #
-# 前提：校機上的模型容器（rag-npc-llm 與 rag-npc-gateway-preview）已在執行，
-# Gateway 綁在主機的 127.0.0.1:8003。沒有模型時遊戲仍可玩，但 NPC 改用規則式回覆。
+# 模型（vLLM＋LoRA＋Gateway）不在這個容器裡。
+# 在 infra/game/.env 設定 MODEL_GATEWAY_URL 就會連到模型；
+# 沒設定時 NPC 改用規則式回覆，遊戲仍可從頭玩到結局。
 
 name: rag-npc-game-web
 
@@ -15,22 +17,19 @@ services:
     image: rag-npc-game-web:latest
     container_name: rag-npc-game-web
     restart: unless-stopped
-    # 用主機網路，才能連到只綁在主機 127.0.0.1 的模型 Gateway；
-    # 遊戲直接在主機的 ${GAME_PORT} 上服務。
-    network_mode: host
+    ports:
+      - "${GAME_PORT:-8080}:8080"
     environment:
-      GAME_PORT: "${GAME_PORT:-8080}"
-      # 容器內部用的 port，避開組員在主機上跑的 3200／8300
-      GAME_BACKEND_PORT: "${GAME_BACKEND_PORT:-18300}"
-      GAME_FRONTEND_PORT: "${GAME_FRONTEND_PORT:-13200}"
+      GAME_PORT: "8080"
       DATABASE_URL: sqlite+aiosqlite:////data/game.db
-      CORS_ORIGINS: "http://127.0.0.1:${GAME_PORT:-8080}"
-      MODEL_GATEWAY_URL: "${MODEL_GATEWAY_BASE_URL:-http://127.0.0.1:8003}/generate"
-      NARRATIVE_GATEWAY_URL: "${MODEL_GATEWAY_BASE_URL:-http://127.0.0.1:8003}/narrate"
-      MODEL_GATEWAY_TIMEOUT_SECONDS: "60"
+      # 模型 Gateway：填 /generate 的完整網址；敘事 AI（/narrate）與
+      # 艾倫（/alan/generate）會由同一個位址自動推出。留空＝不接模型。
+      MODEL_GATEWAY_URL: "${MODEL_GATEWAY_URL:-}"
+      MODEL_GATEWAY_API_KEY: "${MODEL_GATEWAY_API_KEY:-}"
+      MODEL_GATEWAY_TIMEOUT_SECONDS: "${MODEL_GATEWAY_TIMEOUT_SECONDS:-60}"
       MODEL_GATEWAY_MAX_ATTEMPTS: "1"
-      NARRATIVE_GATEWAY_TIMEOUT_SECONDS: "40"
-      # 語音（TTS）需要金鑰；沒設定時語音按鈕不可用，遊戲照常進行
+      NARRATIVE_GATEWAY_TIMEOUT_SECONDS: "${NARRATIVE_GATEWAY_TIMEOUT_SECONDS:-40}"
+      # 角色語音（TTS）；留空時語音不可用，遊戲照常進行
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
     volumes:
       - game-data:/data
@@ -41,7 +40,7 @@ services:
         - CMD
         - python3
         - -c
-        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('GAME_PORT', '8080') + '/health', timeout=5)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"
       interval: 30s
       timeout: 7s
       retries: 3
